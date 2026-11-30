@@ -31,3 +31,16 @@ In a new public repository on branch `main`, select **GitHub Actions** under **S
 ## Current coverage limits
 
 ESPN-attributed quotes are the only active market feed. DraftKings availability, including on women's games, varies by slate. Kambi, Kalshi, KenPom, NBA prop distributions, separate NBA team-total and first-half market candidates, verified starting lineups and substitutions, player matchup assignments, pace and possession inputs, rest and travel inputs, and quantified injury adjustments are outside this version. Ranking can overstate opportunities when schedules are sparse or team quality shifts quickly. Provider availability and permission to republish at production scale require independent verification. The source bundle includes no provider credentials.
+
+## ELITE 10
+
+The ELITE 10 tab shows the current three-league scan, source-linked recent form, qualification status, and printable historical receipts. The existing schedule refresh generates the tab's data. It saves no more than ten qualified pregame receipts per Central slate and grades each against its saved market. See [the verification report](ELITE-10-VERIFICATION.md) for weights, provisional thresholds and the first slate.
+
+Advanced research is supplied through a reviewed JSON file at `elite-reviews/YYYY-MM-DD.json`. Keys are War Room game IDs. For each reviewed forecast, use the following fields:
+
+- `forecast_digest` is the exact immutable forecast digest.
+- `captured` is the timestamp when the review was prepared, with a timezone.
+- `quote` copies `type`, `side`, `line`, `odds` and `provider` from the reviewed forecast.
+- `evidence` maps category names from `elite.py` to an object with `points`, `status`, `as_of`, `sources` (HTTPS URLs) and `finding`. Describe both teams, the sample and its limits, and why the evidence matters to the specific selection. Use `supports`, `mixed`, `opposes` or `unresolved`. Assign zero for opposing or unresolved items. Independent projections must address the exact side or total at the recorded line.
+
+Record and commit the source review before tip-off. The pipeline checks the schema, chronology and quote match. Source authenticity, context, and point judgments require review. At refresh, only today’s scheduled fixtures are eligible for a receipt. If the price changes, review the new quote before qualification. Already-saved evidence stays on its original receipt. Run `python elite_backtest.py` to audit historical coverage and replay available reviews.
