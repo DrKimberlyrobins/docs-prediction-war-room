@@ -16,7 +16,9 @@ const tag = (name, value) => `<div><span>${esc(name)}</span><strong>${esc(value)
 async function read(name) {
   const response = await fetch(`data/${name}.json`, {cache:"no-cache"});
   if (!response.ok) throw new Error(`${name} returned HTTP ${response.status}`);
-  return response.json();
+  const body = await response.text();
+  if (!body.trim()) throw new Error(`${name} returned an empty response`);
+  return JSON.parse(body);
 }
 function detail(g) {
   const f = g.forecast;
@@ -159,12 +161,13 @@ async function slate() {
 }
 async function results() {
   const data = await read("results");
+  if (!Array.isArray(data.receipts) || !data.records) throw new Error("Unexpected results format");
   el("records").innerHTML = Object.keys(data.records).length ? `<div class="table-wrap"><table>
   <thead><tr><th>Scope</th><th>Wins</th><th>Losses</th><th>Pushes</th><th>Win %</th><th>Margin MAE</th></tr></thead><tbody>${
     Object.entries(data.records).map(([k,v])=>`<tr><th>${esc(k)}</th><td>${v.wins}</td><td>${v.losses}</td><td>${v.pushes}</td><td>${esc(v.win_pct)}</td><td>${esc(v.margin_mae)}</td></tr>`).join("")
   }</tbody></table></div>` : "<p>No settled first forecasts yet.</p>";
-  el("receipts").innerHTML = data.receipts.map(r=>`<tr><th>${esc(r.away)} at ${esc(r.home)}</th><td><a href="${esc(r.receipt)}">${esc(stamp(r.captured))}</a>${r.first_market ? " · First market quote" : r.first ? "" : " · Revision"}</td><td>${esc(r.pick?.name ?? "Score projection")}</td><td>${r.final ? `${r.final.away}–${r.final.home}` : "Pending"}</td><td>${esc(r.grade ?? "—")}</td></tr>`).join("");
+  el("receipts").innerHTML = data.receipts.length ? data.receipts.map(r=>`<tr><th>${esc(r.away)} at ${esc(r.home)}</th><td><a href="${esc(r.receipt)}">${esc(stamp(r.captured))}</a>${r.first_market ? " · First market quote" : r.first ? "" : " · Revision"}</td><td>${esc(r.pick?.name ?? "Score projection")}</td><td>${r.final ? `${r.final.away}–${r.final.home}` : "Pending"}</td><td>${esc(r.grade ?? "—")}</td></tr>`).join("") : '<tr><td colspan="5">No archived forecasts yet.</td></tr>';
 }
-(el("results") ? results() : slate()).catch(() => {
-  (el("records") || el("date")).textContent = "Published data could not be loaded.";
+(el("results") ? results() : slate()).catch(error => {
+  (el("records") || el("date")).textContent = `Published data could not be loaded. ${error.message}`;
 });

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 
+from elite import update as update_elite
 from feeds import CENTRAL, LEAGUES, load
 from injuries import load_injuries, matchup
 from model import FORMULA, VERSION, backtest, grade, normalize, score, select, train, utc
@@ -18,6 +19,9 @@ def write(path, obj):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
     tmp.replace(path)
+
+def read(path, default):
+    return json.loads(path.read_text()) if path.exists() else default
 
 def archive(g, forecast, observed):
     if datetime.now(timezone.utc) >= utc(g["tip"]):
@@ -147,11 +151,26 @@ def main():
     # Preserve each daily slate before the rolling board drops it.
     for day in sorted({g["day"] for g in upcoming}):
         write(ROOT / "history" / f"{day}.json", {"games": [g for g in upcoming if g["day"] == day]})
-    write(ROOT / "results.json", grade_archive(all_games))
+    results = grade_archive(all_games)
+    if not results["receipts"] and read(ROOT / "results.json", {}).get("receipts"):
+        raise ValueError("Receipt archive unexpectedly empty. Existing results were retained.")
+    write(ROOT / "results.json", results)
     write(ROOT / "board.json", {"generated": observed.isoformat(), "today": str(today),
                                 "formula": FORMULA, "version": VERSION, "counts": dict(counts),
                                 "leagues": LEAGUES, "validation": reports, "failures": failures,
                                 "games": sorted(upcoming, key=lambda g: g["tip"])})
+    try:
+        elite_observed = datetime.now(timezone.utc)
+        if elite_observed.astimezone(CENTRAL).date() == today:
+            elite_dir = ROOT / "elite"
+            current = read(elite_dir / "receipts.json", {})
+            reviews = read(Path("elite-reviews") / f"{today}.json", {})
+            elite = update_elite(upcoming, elite_observed, str(today), all_games,
+                                read(ROOT / "finals.json", {}), reviews, current)
+            write(elite_dir / "receipts.json", current)
+            write(ROOT / "elite.json", {**elite, "failures": failures})
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+        print(f"::warning::ELITE 10 refresh failed: {error}")
     print(f"{len(upcoming)} games, {sum('forecast' in g for g in upcoming)} projected, "
           f"{sum(bool(g.get('forecast', {}).get('pick')) for g in upcoming)} with market selections, {len(failures)} failed feeds")
     if not any((league, today) in raw for league in LEAGUES) and os.getenv("GITHUB_ACTIONS"):

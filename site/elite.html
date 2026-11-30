@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ELITE 10 | DOC'S PREDICTION WAR ROOM</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="elite.css">
+  <script src="elite.js" defer></script>
+</head>
+<body>
+  <header><div class="shell mast">
+    <a href="./" class="brand"><span>DOC’S</span> PREDICTION WAR ROOM</a>
+    <nav aria-label="War Room"><a href="./">Slate</a><a href="results.html">Results &amp; receipts</a>
+      <a href="cover-edge.html">Cover Edge</a><a href="elite.html" aria-current="page">ELITE 10</a></nav>
+  </div></header>
+  <main class="shell">
+    <section class="intro">
+      <h1>ELITE 10</h1>
+      <p>Elite and Strong forecasts qualify after evidence review. Scores are evidence points out of 100.</p>
+      <p id="status" role="status">Loading evidence and receipts…</p>
+    </section>
+    <section id="print-receipts" hidden>
+      <h2>Pregame receipts</h2>
+      <div class="elite-controls"><label for="day">Slate date (CT)</label> <select id="day"></select>
+        <button id="print" type="button">Print receipts</button></div>
+      <p id="record"></p>
+      <div id="shortlist"></div>
+    </section>
+    <section class="elite-scan" id="scan-section" hidden>
+      <h2>Slate scan <span id="scan-date"></span></h2>
+      <p>Recent results show points scored and allowed. Select a matchup for the sources and qualification notes.</p>
+      <div id="scan"></div>
+    </section>
+  </main>
+</body>
+</html>

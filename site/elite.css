@@ -1,0 +1,9 @@
+.elite-controls { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.elite-scan details, #shortlist article { padding: .7rem 0; border-bottom: 1px solid #dbe2eb; }
+.elite-scan summary { cursor: pointer; font-weight: 600; }
+.elite-scan ul, #shortlist ul { padding-left: 1.3rem; }
+@media print {
+  header, .intro, .elite-controls, .elite-scan { display: none !important; }
+  #print-receipts, #print-receipts * { color: black !important; background: white !important; }
+  #shortlist article { break-inside: avoid; }
+}
