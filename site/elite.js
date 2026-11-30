@@ -38,10 +38,12 @@ function showReceipts(data) {
   const day = el("day").value;
   const rows = data.receipts.filter(row => row.day === day)
     .sort((a, b) => b.score - a.score || a.tip.localeCompare(b.tip));
-  const notes = ["Win", "Loss", "Push"].map(grade =>
-    `${rows.filter(row => row.grade === grade).length} ${grade.toLowerCase()}s`);
+  const wins = rows.filter(row => row.grade === "Win").length;
+  const losses = rows.filter(row => row.grade === "Loss").length;
+  const pushes = rows.filter(row => row.grade === "Push").length;
+  const winRate = wins + losses ? ` · ${(100 * wins / (wins + losses)).toFixed(1)}% settled win rate` : "";
   const count = label => rows.filter(row => row.tier === label).length;
-  el("record").textContent = `${day} · ${rows.length} qualified · ${count("Elite")} Elite · ${count("Strong")} Strong · ${notes.join(" · ")}`;
+  el("record").textContent = `${day} · ${rows.length} qualified · ${count("Elite")} Elite · ${count("Strong")} Strong · ${wins} W · ${losses} L · ${pushes} P${winRate}`;
   const cards = el("shortlist");
   cards.replaceChildren();
   if (!rows.length) add(cards, "p", "No pregame receipts qualified for this slate.");

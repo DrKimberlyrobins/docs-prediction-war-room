@@ -155,19 +155,22 @@ def main():
     if not results["receipts"] and read(ROOT / "results.json", {}).get("receipts"):
         raise ValueError("Receipt archive unexpectedly empty. Existing results were retained.")
     write(ROOT / "results.json", results)
-    elite_observed = datetime.now(timezone.utc)
-    if elite_observed.astimezone(CENTRAL).date() == today:
-        elite_dir = ROOT / "elite"
-        current = read(elite_dir / "receipts.json", {})
-        reviews = read(Path("elite-reviews") / f"{today}.json", {})
-        elite = update_elite(upcoming, elite_observed, str(today), all_games,
-                            read(ROOT / "finals.json", {}), reviews, current)
-        write(elite_dir / "receipts.json", current)
-        write(ROOT / "elite.json", {**elite, "failures": failures})
     write(ROOT / "board.json", {"generated": observed.isoformat(), "today": str(today),
                                 "formula": FORMULA, "version": VERSION, "counts": dict(counts),
                                 "leagues": LEAGUES, "validation": reports, "failures": failures,
                                 "games": sorted(upcoming, key=lambda g: g["tip"])})
+    try:
+        elite_observed = datetime.now(timezone.utc)
+        if elite_observed.astimezone(CENTRAL).date() == today:
+            elite_dir = ROOT / "elite"
+            current = read(elite_dir / "receipts.json", {})
+            reviews = read(Path("elite-reviews") / f"{today}.json", {})
+            elite = update_elite(upcoming, elite_observed, str(today), all_games,
+                                read(ROOT / "finals.json", {}), reviews, current)
+            write(elite_dir / "receipts.json", current)
+            write(ROOT / "elite.json", {**elite, "failures": failures})
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+        print(f"::warning::ELITE 10 refresh failed: {error}")
     print(f"{len(upcoming)} games, {sum('forecast' in g for g in upcoming)} projected, "
           f"{sum(bool(g.get('forecast', {}).get('pick')) for g in upcoming)} with market selections, {len(failures)} failed feeds")
     if not any((league, today) in raw for league in LEAGUES) and os.getenv("GITHUB_ACTIONS"):

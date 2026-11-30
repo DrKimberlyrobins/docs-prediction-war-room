@@ -37,7 +37,7 @@ def source(url):
     try:
         parsed = urlsplit(url)
         return parsed.scheme == "https" and bool(parsed.hostname) and not parsed.username
-    except (ValueError, TypeError):
+    except (AttributeError, ValueError, TypeError):
         return False
 
 
@@ -140,7 +140,7 @@ def update(games, observed, today, all_games, finals, reviews, saved):
         pick = forecast.get("pick")
         current_quote = verified_pick(pick) and any(
             all(q.get(key) == pick[key] for key in QUOTE) for q in game["market"])
-        assessment = assess(forecast if eligible and current_quote else {},
+        assessment = assess(forecast if eligible and current_quote and forecast.get("tip") == game["tip"] else {},
                             reviews.get(game["id"]), observed)
         row = {"id": game["id"], "league": game["league"], "day": game["day"],
                "tip": game["tip"], "home": game["home"]["name"], "away": game["away"]["name"],
@@ -157,8 +157,10 @@ def update(games, observed, today, all_games, finals, reviews, saved):
                 or sum(r["day"] == today for r in saved.values()) >= 10):
             continue
         forecast = by_id[row["id"]]["forecast"]
-        saved[row["id"]] = {**row, "captured": observed.isoformat(),
-                            "forecast_digest": forecast["digest"], "version": VERSION}
+        saved[row["id"]] = {key: row[key] for key in (
+            "id", "league", "day", "tip", "home", "away", "source", "pick", "score", "tier", "evidence")}
+        saved[row["id"]].update(captured=observed.isoformat(),
+                                forecast_digest=forecast["digest"], version=VERSION)
     history = []
     for row in saved.values():
         final = finals.get(row["id"])

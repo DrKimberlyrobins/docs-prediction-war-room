@@ -131,3 +131,6 @@ The pipeline automatically pulls schedule, recent final scores and the existing 
 ## Build and integrity checks
 
 The local publish run exercised all schedule feeds and generated the ELITE scan. The test suite checks threshold behavior, rejection of changed quotes and post-tip records, shortlist limits, grading against a saved line and replay with contemporaneous evidence. The existing tests check model behavior, injury parsing and reproducible receipts. The branch diff excludes model code, scheduled deployment configuration and existing historical data. The ELITE archive is under its own data path and the refresh grades it using the existing final scoreboard store. No merge or deployment was performed.
+
+- All eight Python tests and both JavaScript syntax checks passed. Chromium verified navigation, mobile and desktop rendering, matchup expansion, the print action, and a historical receipt and PDF rendered from test data. Empty HTTP bodies, malformed JSON and valid archives with no records produced distinct results states.
+- A fresh generation retained all 2,628 original receipt digests, quoted markets and previously recorded grades. The final branch diff contains no changes to the original data paths.
