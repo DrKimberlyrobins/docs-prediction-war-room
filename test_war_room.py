@@ -53,6 +53,11 @@ class WarRoomTest(unittest.TestCase):
             if not f:
                 continue
             self.assertLess(utc(f["captured"]),utc(f["tip"]))
+            if f["version"] != "1.0.0":
+                self.assertGreater(f["projection"]["inputs"]["possessions"], 0)
+                if f["pick"]:
+                    self.assertGreater(f["pick"]["expected_return"], 0)
+                continue
             if game["league"] != "nba" and f["pick"]:
                 self.assertEqual(f["pick"]["type"], "spread")
             for p in (f["projection"],f["first_half"]):

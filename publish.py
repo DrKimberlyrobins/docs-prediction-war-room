@@ -7,9 +7,12 @@ import json
 import os
 
 from elite import update as update_elite
-from feeds import CENTRAL, LEAGUES, load
+from feeds import CENTRAL, LEAGUES, load, load_boxes
 from injuries import load_injuries, matchup
-from model import FORMULA, VERSION, backtest, grade, normalize, score, select, train, utc
+from model import grade, normalize, score as legacy_score, train as legacy_train, utc
+from matchup_model import FORMULA, VERSION, calibration, evaluate, fit, project
+from statistics import mean
+from math import sqrt
 
 ROOT = Path("site/data")
 ARCHIVE = ROOT / "receipts"
@@ -38,7 +41,10 @@ def archive(g, forecast, observed):
             pick = receipt["pick"] or {}
             return [pick.get(key) for key in quote_keys]
         same_picks = comparable(last) == comparable(forecast)
-        same_market = last.get("cover_market") == forecast.get("cover_market")
+        same_market = last.get("market") == forecast.get("market") and last.get("candidates") == forecast.get("candidates")
+        same_review = all(last.get(key) == forecast.get(key) for key in ("research", "crosscheck"))
+        same_probability = (last.get("pick") or {}).get("probability") == (forecast.get("pick") or {}).get("probability")
+        same_picks = same_picks and same_probability and same_review
         new_injuries = (forecast.get("injuries") or {}).get("entries")
         old_injuries = (last.get("injuries") or {}).get("entries")
         halves = forecast["first_half"], last["first_half"]
@@ -109,15 +115,29 @@ def main():
             game = normalize(league, event)
             if game:
                 all_games[game["id"]] = game
+    finals = [game for game in all_games.values() if game["status"] == "STATUS_FINAL"]
+    verified = load_boxes(finals)
+    if verified < len(finals):
+        failures.append({"league": "Box scores", "day": str(today),
+                         "error": f"{verified} of {len(finals)} completed games have verified team boxes"})
+    observed = datetime.now(timezone.utc)
     upcoming = []
     reports = {}
     for league in LEAGUES:
         games = [g for g in all_games.values() if g["league"] == league]
         history = [g for g in games if g["status"] == "STATUS_FINAL" and utc(g["tip"]) < observed]
-        validation = backtest(history, CENTRAL)
+        active_season = max((g["season"] for g in games if g["season"] is not None), default=None)
+        history = [g for g in history if g["season"] == active_season]
+        residuals = calibration(history, league, observed, CENTRAL)
+        labels = {"margin": "score_margin", "total": "score_total",
+                  "half_margin": "half_margin", "half_total": "half_total"}
+        validation = {label: {"n": len(residuals[field]),
+                              "rmse": round(sqrt(mean(e*e for e in residuals[field])), 2)}
+                      for field, label in labels.items() if residuals.get(field)}
         reports[league] = validation
-        full_fit = train(history, observed, "score")
-        half_fit = train(history, observed, "half")
+        fitted = fit(history, observed, league)
+        independent_full = legacy_train(history, observed, "score")
+        independent_half = legacy_train(history, observed, "half")
         for game in games:
             day = utc(game["tip"]).astimezone(CENTRAL).date()
             if not today <= day <= today + timedelta(days=1):
@@ -127,15 +147,22 @@ def main():
             counts[f"{league}/{day}"] += 1
             forecast = None
             if game["status"] == "STATUS_SCHEDULED" and game["time_valid"] and observed < utc(game["tip"]):
-                projection = score(game, full_fit, 1.5)
+                projection = project(game, fitted)
                 if projection:
-                    forecast = {"version": VERSION, "projection": projection,
-                                "first_half": score(game, half_fit, .75),
+                    candidates = evaluate(game, projection, residuals)
+                    research = game.get("research", {})
+                    crosscheck = {"projection": legacy_score(game, independent_full, 1.5),
+                                  "first_half": legacy_score(game, independent_half, .75)}
+                    crosscheck = {period: {s: value[s] for s in ("home", "away")} if value else None
+                                  for period, value in crosscheck.items()}
+                    forecast = {"version": VERSION, **projection, "market": game["market"],
                                 "cover_market": [q for q in game["market"] if q["type"] in ("spread", "half_spread")],
                                 "cover_validation": {key: validation.get(key) for key in ("score_margin", "half_margin")},
-                                "pick": select(game, projection, validation),
-                                "coverage": ["Individual injury impact, starters, minutes, and defender assignments unavailable in the model.",
-                                             "Possession-based efficiency and pace are unavailable. The model uses opponent-adjusted scoring per game."]}
+                                "pick": next((row for row in candidates if row["rank"] is not None), None),
+                                "candidates": candidates, "research": research, "crosscheck": crosscheck,
+                                "team_ids": {s: game[s]["id"] for s in ("home", "away")},
+                                "coverage": ["Verified ESPN final box scores, opponent-adjusted efficiency, comparable opponents, rotations and rest.",
+                                             "Travel mileage, individual matchup assignments and confirmed starting lineups are unavailable."]}
                     if league == "nba" and injury_report:
                         captured, url, entries = injury_report
                         key = matchup(game["away"]["abbr"], game["home"]["abbr"])
@@ -145,7 +172,11 @@ def main():
                     archive(game, forecast, observed)
             previous = sorted((ARCHIVE / game["id"]).glob("*.json"))
             if previous:
-                game["forecast"] = json.loads(previous[-1].read_text())
+                saved = json.loads(previous[-1].read_text())
+                if game["status"] != "STATUS_SCHEDULED" or (
+                        saved.get("version") == VERSION and saved["tip"] == game["tip"] and
+                        saved.get("market") == game["market"]):
+                    game["forecast"] = saved
             game["day"] = str(day)
             upcoming.append(game)
     # Preserve each daily slate before the rolling board drops it.
