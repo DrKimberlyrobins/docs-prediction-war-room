@@ -37,7 +37,7 @@ function evidence(container, row) {
 function showReceipts(data) {
   const day = el("day").value;
   const rows = data.receipts.filter(row => row.day === day)
-    .sort((a, b) => b.score - a.score || a.tip.localeCompare(b.tip));
+    .sort((a, b) => (b.pick.expected_return ?? 0) - (a.pick.expected_return ?? 0) || b.score - a.score || a.tip.localeCompare(b.tip));
   const wins = rows.filter(row => row.grade === "Win").length;
   const losses = rows.filter(row => row.grade === "Loss").length;
   const pushes = rows.filter(row => row.grade === "Push").length;

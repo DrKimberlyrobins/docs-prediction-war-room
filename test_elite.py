@@ -15,7 +15,7 @@ class EliteTest(unittest.TestCase):
                          "pick": self.pick, "captured": self.now.isoformat(),
                          "tip": self.tip.isoformat(), "digest": "fixture"}
         self.review = {"captured": self.now.isoformat(), "forecast_digest": "fixture",
-                       "quote": {k: self.pick[k] for k in QUOTE},
+                       "quote": {k: self.pick.get(k) for k in QUOTE},
                        "evidence": {k: {"points": p, "status": "supports", "as_of": self.now.isoformat(),
                                         "sources": ["https://example.com"], "finding": "Fixture evidence"}
                                     for k, p in WEIGHTS.items()}}

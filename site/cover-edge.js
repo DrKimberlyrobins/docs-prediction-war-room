@@ -19,11 +19,14 @@ function normal(value) {
     (0.319381530 + t*(-0.356563782 + t*(1.781477937 + t*(-1.821255978 + t*1.330274429))));
   return value >= 0 ? 1-tail : tail;
 }
-function evaluate(quote, projection, validation, final) {
+function evaluate(quote, projection, validation, final, candidate, currentModel) {
   const {side,line,odds} = quote;
   const other = side === "home" ? "away" : "home";
   let cover = null, push = null, needed = null, grade = null;
-  if (Number.isFinite(line) && validation?.n >= 30 && validation.rmse > 0 &&
+  if (candidate) {
+    cover = candidate.probability;
+    push = candidate.push_probability;
+  } else if (!currentModel && Number.isFinite(line) && validation?.n >= 30 && validation.rmse > 0 &&
       Number.isFinite(projection?.[side]) && Number.isFinite(projection?.[other])) {
     const margin = projection[side] - projection[other];
     const threshold = -line;
@@ -52,7 +55,11 @@ function matchup(game, receipt, period, isArchive) {
   const quotes = isArchive ? receiptQuotes(receipt) : game.market ?? [];
   const final = half ? receipt?.halftime : receipt?.final;
   const sides = quotes.filter(q => q.type === period && ["away","home"].includes(q.side))
-    .map(q => evaluate(q, projection, validation, final));
+    .map(q => {
+      const candidate = receipt?.candidates?.find(p =>
+        ["type","side","line","odds","provider"].every(k => p[k] === q[k]));
+      return evaluate(q, projection, validation, final, candidate, Boolean(receipt?.candidates));
+    });
   return {game,receipt,projection,validation,final,sides,edge:Math.max(-Infinity,...sides.map(q => q.edge ?? -Infinity))};
 }
 function card(row) {
@@ -80,7 +87,7 @@ function render() {
   const rows = games.filter(g => !league || g.league === league)
     .map(g => {
       const isArchive = past || g.status !== "STATUS_SCHEDULED";
-      const receipt = past ? g : archived.get(g.id) ?? g.forecast;
+      const receipt = past ? g : g.status === "STATUS_SCHEDULED" ? g.forecast : archived.get(g.id) ?? g.forecast;
       return matchup(g, receipt, period, isArchive);
     });
   rows.sort((a,b) => (el("sort").value === "edge" ? b.edge-a.edge : 0) || a.game.tip.localeCompare(b.game.tip));

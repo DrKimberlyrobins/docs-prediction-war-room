@@ -43,7 +43,7 @@ def replay(receipts, reviews, finals):
     for daily in candidates.values():
         accepted = set()
         for _, _, league, _, game_id, outcome, tier in sorted(
-                daily, key=lambda r: (r[0], -r[1], r[2] == "nba", r[3], r[4])):
+                daily, key=lambda r: (r[0], -r[1], r[3], r[4])):
             if game_id not in accepted and len(accepted) < 10:
                 qualified[league][outcome] += 1
                 qualified[tier][outcome] += 1

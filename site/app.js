@@ -10,6 +10,7 @@ const stamp = value => central(value, {month:"short",day:"numeric",hour:"numeric
 const dayName = value => central(value+"T12:00:00-06:00", {weekday:"long",month:"long",day:"numeric",year:"numeric"});
 const nowDate = () => new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const pts = n => Number(n).toFixed(1);
+const percent = n => Number.isFinite(n) ? (100*n).toFixed(1)+"%" : "—";
 const signed = n => (n > 0 ? "+" : "") + n;
 const matchup = g => `${g.away.name} at ${g.home.name}`;
 const tag = (name, value) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`;
@@ -31,19 +32,29 @@ function detail(g) {
     const a = p.inputs.away;
     const lead = margin >= 0 ? g.home.name : g.away.name;
     const first = f.first_half;
+    const possessionModel = Number.isFinite(p.inputs.possessions);
+    const explanation = possessionModel ?
+      `<p>Expected possessions ${pts(p.inputs.possessions)}. Adjusted efficiency is measured per 100 possessions.</p>
+      <table><thead><tr><th>Team</th><th>Adj. offense</th><th>Adj. defense</th><th>Adj. margin</th><th>Schedule strength</th><th>Expected efficiency</th></tr></thead><tbody>
+      ${[[g.away.name,a],[g.home.name,h]].map(([name,t])=>`<tr><td>${esc(name)}</td><td>${pts(t.adj_o)}</td><td>${pts(t.adj_d)}</td><td>${pts(t.adj_em)}</td><td>${pts(t.sos)}</td><td>${pts(t.expected_efficiency)}</td></tr>`).join("")}</tbody></table>`
+      : `<p>${esc(g.home.name)} has a ${pts(h.offense)}-point adjusted offense residual across ${h.games} games.
+      ${esc(g.away.name)} has a ${pts(a.offense)}-point adjusted offense residual across ${a.games} games.
+      Their adjusted points-allowed residuals are ${pts(h.defense)} and ${pts(a.defense)}.</p>`;
+    const marketDetails = possessionModel && f.candidates?.length ?
+      `<details><summary>Market evaluation</summary><ul>${f.candidates.map(c =>
+        `<li>${esc(c.name)} · ${esc(c.provider)} ${esc(signed(c.odds))} · ${percent(c.probability)} win · ${percent(c.expected_return)} expected return${c.flags.length ? " · "+esc(c.flags.join(", ")) : ""}${c.competitiveness ? " · "+percent(c.competitiveness.blowout_probability)+" chance of losing by 20+" : ""}</li>`).join("")}</ul></details>` : "";
     view += `<h2 class="pick">${esc(pick?.name ?? (margin === 0 ? "Even projected margin" : lead + " by " + pts(Math.abs(margin))))}</h2>
-      <p>${pick ? esc(pick.provider + " via ESPN") + " · " + esc(pick.odds == null ? "price unavailable" : signed(pick.odds)) : "Independent score projection. No positive disagreement against a verified eligible line."}</p>
+      <p>${pick ? esc(pick.provider + " via ESPN") + " · " + esc(pick.odds == null ? "price unavailable" : signed(pick.odds)) : "Independent score projection. No verified market selection qualified."}</p>
       <div class="numbers">${tag("Projected score (away–home)", pts(p.away)+"–"+pts(p.home))}
       ${tag("Projected margin", lead+" "+pts(Math.abs(margin)))}
       ${tag("Projected total",pts(p.home+p.away))}
       ${tag("Model disagreement",pick ? pts(pick.edge)+" pts" : "Unavailable")}</div>
       <h3>Why the model lands here</h3>
-      <p>${esc(g.home.name)} has a ${pts(h.offense)}-point adjusted offense residual across ${h.games} games. 
-      ${esc(g.away.name)} has a ${pts(a.offense)}-point adjusted offense residual across ${a.games} games.
-      On defense, their adjusted points-allowed residuals are ${pts(h.defense)} and ${pts(a.defense)}, respectively. Lower is better.
-      The scoring baseline is ${pts(p.inputs.league_mean)} points per team, with ${p.inputs.home_court_per_team} points added to the home team and subtracted from the away team.</p>
-      ${pick ? `<p>The projection clears ${esc(pick.name)} by ${pts(pick.edge)} points. ${pick.validation.n ? `Rolling-origin RMSE for this market is ${pts(pick.validation.rmse)} points over ${pick.validation.n} games.` : ""} Cover probability unavailable.</p>` : ""}
-      <h3>First half</h3><p>${first ? `${esc(g.away.name)} ${pts(first.away)} · ${esc(g.home.name)} ${pts(first.home)}. Trained on actual first-half scores.` : "Insufficient verified first-half samples."}</p>
+      ${explanation}
+      ${pick?.probability != null ? `<p>Win ${percent(pick.probability)} · Push ${percent(pick.push_probability)} · Price break-even ${percent(pick.break_even)} among decisive outcomes · Expected return ${percent(pick.expected_return)} per unit staked · ${pick.validation.n} rolling forecast errors.</p>` :
+        pick ? "<p>Historical receipt. This version recorded a projected point edge.</p>" : ""}
+      <h3>First half</h3><p>${first ? `${esc(g.away.name)} ${pts(first.away)} · ${esc(g.home.name)} ${pts(first.home)}.` : "Insufficient verified first-half samples."}</p>
+      ${marketDetails}
       ${f.injuries ? `<h3>Official NBA availability</h3><p>Report ${esc(stamp(f.injuries.as_of))}. <a href="${esc(f.injuries.url)}" target="_blank" rel="noopener">Read the full NBA report</a>.</p>
       <ul>${f.injuries.entries.map(row=>`<li>${esc(row.team)} · ${esc(row.player ? row.player + " — " + row.status + (row.reason ? " · " + row.reason : "") : row.status)}</li>`).join("")}</ul>` : ""}
       <h3>Evidence coverage</h3><ul>${f.coverage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
@@ -94,7 +105,7 @@ async function slate() {
     el("date").textContent = dayName(day);
     const stale = nowDate() > board.today;
     el("status").innerHTML = `<strong>${games.length} scheduled · ${projected} projected</strong><span>Data verified ${esc(stamp(board.generated))}</span>${stale ? "<strong>Archived slate · current update unavailable</strong>" : ""}${misses.length ? "<span>Schedule unavailable: "+esc(misses.join(", "))+"</span>" : ""}`;
-    el("top").innerHTML = ranked.length ? `<button class="lead" data-game="${esc(ranked[0].id)}">${esc(ranked[0].forecast.pick.name)}</button><div>${esc(matchup(ranked[0]))} · ${pts(ranked[0].forecast.pick.edge)} pts model disagreement</div>` : "<p>No ranked forecasts for this slate.</p>";
+    el("top").innerHTML = ranked.length ? `<button class="lead" data-game="${esc(ranked[0].id)}">${esc(ranked[0].forecast.pick.name)}</button><div>${esc(matchup(ranked[0]))} · ${ranked[0].forecast.pick.probability != null ? percent(ranked[0].forecast.pick.probability)+" model win probability" : pts(ranked[0].forecast.pick.edge)+" pts model disagreement"}</div>` : "<p>No ranked forecasts for this slate.</p>";
     el("ranked").innerHTML = ranked.map(g=>`<li><button data-game="${esc(g.id)}">${esc(g.forecast.pick.name)} · ${esc(matchup(g))}</button></li>`).join("");
     let leagueRanks = el("league-ranks");
     if (!leagueRanks) { leagueRanks=document.createElement("div"); leagueRanks.id="league-ranks"; el("feature").after(leagueRanks); }
