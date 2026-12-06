@@ -1,7 +1,7 @@
 """Opponent-adjusted team scoring model and rolling-origin diagnostics."""
 from collections import defaultdict
 from datetime import datetime, timedelta
-from math import exp, sqrt
+from math import exp, sqrt, isfinite
 from statistics import mean
 import re
 
@@ -14,7 +14,8 @@ FORMULA = ("Each team scores league mean + its offense residual + opponent defen
 
 def number(value):
     try:
-        return float(str(value).lower().lstrip("ou").replace("−", "-"))
+        parsed = float(str(value).lower().lstrip("ou").replace("−", "-"))
+        return parsed if isfinite(parsed) else None
     except (ValueError, TypeError):
         return None
 
@@ -28,10 +29,16 @@ def normalize(league, event):
             "time_valid": comp.get("timeValid", False),
             "source": next((x["href"] for x in event.get("links", []) if x.get("href", "").startswith("https://www.espn.com/")),
                            f"https://www.espn.com/{'nba' if league == 'nba' else 'mens-college-basketball' if league.startswith('mens') else 'womens-college-basketball'}/game/_/gameId/{event['id']}")}
+    game["research"] = comp.get("research", {})
+    game["season"] = event.get("season", {}).get("year")
+    game["venue"] = comp.get("venue", {}).get("id")
+    game["overtimes"] = max(0, (comp["status"].get("period") or 0) - (2 if league.startswith("mens") else 4))
     for side, item in sides.items():
         team = item["team"]
+        rank = number(item.get("curatedRank", {}).get("current"))
         game[side] = {"id": str(team["id"]), "name": team.get("displayName", team.get("name", team["id"])),
-                      "abbr": team.get("abbreviation", "")}
+                      "abbr": team.get("abbreviation", ""),
+                      "rank": int(rank) if rank is not None and 1 <= rank <= 25 else None}
         periods = sorted(item.get("linescores", []), key=lambda x: x.get("period", 0))
         count = 1 if league.startswith("mens") else 2
         half = [number(p.get("value", p.get("displayValue"))) for p in periods[:count]]
@@ -56,9 +63,41 @@ def normalize(league, event):
                         line = float(match[2]) * (1 if team_keys[match[1].upper()] == side else -1)
                 if market_type == "total" and line is None:
                     line = number(provider.get("overUnder"))
+                if odds is None:
+                    if market_type == "spread":
+                        odds = number((provider.get(side+"TeamOdds") or {}).get("spreadOdds"))
+                    elif market_type == "total":
+                        odds = number(provider.get(side+"Odds"))
                 if line is not None:
                     market.append({"type": market_type, "side": side, "line": line,
                                    "odds": odds, "provider": source})
+        for side in ("home", "away"):
+            quote = (provider.get("moneyline") or {}).get(side, {}).get("close", {})
+            odds = number(quote.get("odds"))
+            if odds is None:
+                odds = number((provider.get(side+"TeamOdds") or {}).get("moneyLine"))
+            if odds is not None and abs(odds) >= 100:
+                market.append({"type": "moneyline", "side": side, "line": 0,
+                               "odds": odds, "provider": source})
+        for kind, key, sides_for_quote in (("half_spread", "firstHalfPointSpread", ("home", "away")),
+                                            ("half_total", "firstHalfTotal", ("over", "under"))):
+            for side in sides_for_quote:
+                quote = (provider.get(key) or {}).get(side, {}).get("close", {})
+                line, odds = number(quote.get("line")), number(quote.get("odds"))
+                if line is not None and odds is not None:
+                    market.append({"type": kind, "side": side, "line": line, "odds": odds, "provider": source})
+        for team in ("home", "away"):
+            for side in ("over", "under"):
+                quote = (provider.get("teamTotal") or {}).get(team, {}).get(side, {}).get("close", {})
+                line, odds = number(quote.get("line")), number(quote.get("odds"))
+                if line is not None and odds is not None:
+                    market.append({"type": "team_total", "team": team, "side": side,
+                                   "line": line, "odds": odds, "provider": source})
+    for provider in {q["provider"] for q in market}:
+        for kind in ("spread", "half_spread"):
+            pair = [q for q in market if q["provider"] == provider and q["type"] == kind]
+            if len(pair) == 2 and pair[0]["line"] != -pair[1]["line"]:
+                market = [q for q in market if q not in pair]
     game["market"] = market
     return game
 
@@ -155,11 +194,19 @@ def select(game, projection, validation):
     return max(candidates, key=lambda c: (c["rank"] is not None, c["rank"] or c["edge"]), default=None)
 
 def grade(game, pick):
-    h, a = [game[s].get("score") for s in ("home", "away")]
-    if game["status"] != "STATUS_FINAL" or None in (h, a) or not pick:
+    if game["status"] != "STATUS_FINAL" or not pick:
         return None
-    if pick["type"] == "spread":
-        result = (h-a if pick["side"] == "home" else a-h) + pick["line"]
+    kind, side, line = pick["type"], pick["side"], pick["line"]
+    field = "half" if kind.startswith("half_") else "score"
+    kind = kind.removeprefix("half_")
+    h, a = [game[s].get(field) for s in ("home", "away")]
+    if None in (h, a):
+        return None
+    if kind in ("spread", "moneyline"):
+        result = (h-a if side == "home" else a-h) + (line if kind == "spread" else 0)
+    elif kind in ("total", "team_total"):
+        total = h+a if kind == "total" else game[pick["team"]][field]
+        result = (total-line) * (1 if side == "over" else -1)
     else:
-        result = (h+a-pick["line"]) * (1 if pick["side"] == "over" else -1)
+        return None
     return "Win" if result > 0 else "Loss" if result < 0 else "Push"
