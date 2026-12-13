@@ -1,0 +1,25 @@
+name: Alternate line archive
+on:
+  workflow_dispatch:
+  push:
+    paths: ['alt/collect.py','alt/index.html','.github/workflows/alt-lines.yml']
+  schedule:
+    - cron: '7,37 * * * *'
+permissions:
+  contents: write
+concurrency: alt-lines
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd alt && python3 collect.py
+      - run: |
+          git config user.name "Line archive"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add alt/*.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Record pregame prices"
+          git pull --rebase origin main
+          git push
