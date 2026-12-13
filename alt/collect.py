@@ -18,6 +18,7 @@ def lines(offers):
  for b in offers:
   c=b.get('criterion',{})
   name=(c.get('englishLabel') or c.get('label','')).lower()
+  if c.get('lifetime') not in ('FULL_TIME_OVERTIME','FULL_TIME',None) or ' by ' in name:continue
   typ=b.get('betOfferType',{}).get('englishName','').lower()
   if re.search(r'half|quarter|period|team|player|touchdown|field goal|first|second|regulation|excluding|[1-4][qh]|winning|race|minute|combined with',name):continue
   if not re.match(r'^(?:alternate |alternative |alt\.? )?(?:point spread|spread|handicap|total points|total match points|over/under|game total|total$)',name):continue
@@ -30,7 +31,7 @@ def lines(offers):
    k=('Spread' if spread else 'Total',line)
    r=rows.setdefault(k,[*k,None,None,False])
    r[2+int(side in ['TWO','UNDER'])]=str(o['oddsAmerican'])
-   r[4]|='MAIN' in b.get('tags',[])
+   r[4]|=any('MAIN' in tag for tag in b.get('tags',[]))
  return sorted(rows.values(),key=lambda r:r[:2])
 def collect(e):
  time.sleep(.35)
@@ -38,16 +39,15 @@ def collect(e):
  t=now()
  if t>=e['startTime']:return
  offers=b.get('betOffers',[])
- if 'Falcons' in e['name'] or 'Iowa State' in e['name'] or 'Rockets' in e['name']:
-  save(Path('check'+str(e['id'])+'.json'),[[x.get('criterion'),x.get('tags'),x.get('betOfferType'),x.get('outcomes',[{}])[0].get('line')] for x in offers if re.search('spread|total points|handicap|over/under',str(x.get('criterion')),re.I) and x.get('outcomes')][:100])
- return None
  rows=lines(offers)
  if not rows:print(e['id'],[x.get('criterion',{}).get('label') for x in offers[:8]])
  return [t.isoformat(timespec='seconds'),rows,'Checked' if offers else 'Feed unavailable']
 def main():
  day=now().date().isoformat()
  p=Path(day+'.json')
- db=read(p) or dict(games={})
+ db=read(p)
+ if db.get('schema')!=2:db=dict(schema=2,games={})
+ for tmp in Path().glob('check*.json'):tmp.unlink()
  games=db['games']
  status={}
  todo={}
@@ -57,6 +57,7 @@ def main():
   groups=set()
   for item in data.get('events',[]):
    e=item['event']
+   if '(W)' in e['name']:continue
    group=' '.join(str(x.get('name',''))+' '+str(x.get('termKey','')) for x in e.get('path',[]))+' '+str(e.get('group',''))
    groups.add(e.get('group',''))
    if re.search(r'women|wnba|simulated|virtual|esports|ncaa_w|ncaa w\b|futures',group,re.I):continue
@@ -76,7 +77,6 @@ def main():
    g=games[key]
    g['checked']=s[0]
    if not g['history'] or g['history'][-1][1:]!=s[1:]:g['history'].append(s)
- return
  db.update(status=status,updated=now().isoformat(timespec='seconds'))
  save(p,db)
  save(Path('dates.json'),sorted([x.stem for x in Path().glob('20??-??-??.json')],reverse=True))
