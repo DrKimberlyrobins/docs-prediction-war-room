@@ -1,0 +1,41 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Doc’s Alternate Lines</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;color:#10243b;background:#f4f7fa}header{background:#10243b;color:white;border-bottom:4px solid #efb447}main,header div{max-width:850px;margin:auto;padding:20px 14px}h1{margin:5px 0;font-size:29px}small{color:#52667b}header small{color:#ffd17a;letter-spacing:2px;font-weight:700}button,select,input{font:inherit;padding:10px;border-radius:8px;border:1px solid #cad6e1;background:white;color:inherit;max-width:100%;margin:3px 0}button{cursor:pointer}button.active{background:#14587a;color:white}nav{display:flex;gap:4px;flex-wrap:wrap}details{background:white;border:1px solid #dce4eb;border-radius:12px;margin:10px 0;padding:13px}summary{cursor:pointer;font-weight:650}summary small{display:block;margin:6px 0;font-weight:400}table{width:100%;font-variant-numeric:tabular-nums;table-layout:fixed;text-align:center;font-size:15px}td,th{padding:8px 1px;background:#edf6fb;overflow-wrap:anywhere}th{background:#174663;color:white}tr.main td{background:#ffebbb}b{color:#075b55}p{line-height:1.5}#note{font-size:14px}input{width:100%}
+</style><header><div><small>DOC’S WAR ROOM</small><h1>Alternate lines</h1>Kambi Mississippi · Pregame · Central time</div></header>
+<main><select id=days aria-label="Game date"></select> <button onclick="location.reload()">Refresh</button>
+<nav id=filters></nav><input id=q placeholder="Find a team" aria-label="Find a team"><p id=note>Checking archive…</p><section id=list></section></main>
+<script>
+const base='https://raw.githubusercontent.com/DrKimberlyrobins/docs-prediction-war-room/main/alt/',get=async f=>{let r=await fetch(base+f+'.json?ts='+Date.now());if(!r.ok)throw Error();return r.json()},fmt=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'}),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;'),sign=x=>x==null?'—':Number(x)>0?'+'+Number(x):x
+let db,sport='All'
+async function start(){try{for(let d of await get('dates'))days.add(new Option(d,d));await load()}catch{note.textContent='Archive unavailable. Refresh to retry.'}}
+async function load(){list.replaceChildren();db=null;try{db=await get(days.value);draw()}catch{note.textContent='Could not read this date.'}}
+days.onchange=load;q.oninput=draw
+function draw(){
+if(!db)return
+filters.replaceChildren()
+for(let s of ['All','NFL','NBA','NCAAB','CFB']){let b=document.createElement('button');b.textContent=s;b.className=s===sport?'active':'';b.onclick=()=>{sport=s;draw()};filters.append(b)}
+let games=Object.values(db.games).filter(g=>(sport==='All'||sport===g.league)&&g.name.toLowerCase().includes(q.value.trim().toLowerCase())).sort((a,b)=>a.start.localeCompare(b.start))
+note.textContent=games.length+' games recorded · Last run '+fmt(db.updated)+' CT · '+(Object.values(db.status).includes('Unavailable')?'Feed incomplete. ':'')+'Only games found by the feed appear. Gold marks a source-tagged main line. Prices are American odds.'
+list.replaceChildren()
+for(let g of games){
+let h=g.history,s=h.at(-1),rows=s?.[1]||[],el=document.createElement('details')
+let counts=['Spread','Total'].map(m=>rows.filter(r=>r[0]===m).length)
+el.innerHTML='<summary>'+g.league+' · '+fmt(g.start)+'<br>'+esc(g.name)+'<small>'+(rows.length?counts[0]+' spreads · '+counts[1]+' totals':s?.[2]==='Feed unavailable'?'Feed unavailable':'No matching lines')+' · '+h.length+' snapshots'+(g.checked?' · Checked '+fmt(g.checked):'')+'</small></summary>'
+list.append(el)
+if(!s)continue
+let sel=document.createElement('select'),box=document.createElement('div')
+sel.ariaLabel='Price history'
+h.forEach((v,i)=>sel.add(new Option((i===0?'First seen ':i===h.length-1?'Latest change ':'')+fmt(v[0]),i)))
+sel.value=h.length-1;el.append(sel,box)
+sel.onchange=()=>{box.replaceChildren();let snap=h[sel.value]
+if(!snap[1].length)box.textContent='No prices captured at this check.'
+for(let m of ['Spread','Total']){
+let a=snap[1].filter(r=>r[0]===m);if(!a.length)continue
+let names=m==='Spread'?g.teams:['Over','Under']
+box.innerHTML+='<h3>'+m+'</h3><table><tr>'+names.map(n=>'<th colspan=2>'+esc(n)+'</th>').join('')+'</tr>'+a.map(([,x,l,r,main])=>'<tr class="'+(main?'main':'')+'"><td>'+signLine(x)+'</td><td><b>'+esc(sign(l))+'</b></td><td>'+signLine(m==='Spread'?-x:x)+'</td><td><b>'+esc(sign(r))+'</b></td></tr>').join('')+'</table>'
+function signLine(x){return m==='Spread'?sign(x):x}
+}}
+sel.onchange()
+}}
+start()
+</script></html>
