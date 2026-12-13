@@ -46,7 +46,8 @@ def main():
  day=now().date().isoformat()
  p=Path(day+'.json')
  db=read(p)
- if db.get('schema')!=2:db=dict(schema=2,games={})
+ if db.get('schema')!=2:
+  db=dict(schema=2,games={k:dict(g,history=[]) for k,g in db.get('games',{}).items() if '(W)' not in g['name']})
  for tmp in Path().glob('check*.json'):tmp.unlink()
  games=db['games']
  status={}
@@ -71,6 +72,10 @@ def main():
    g.update(league=league,name=e['name'],start=start.isoformat(),teams=[e.get('homeName') or 'Team 1',e.get('awayName') or 'Team 2'])
    todo[key]=dict(e,startTime=start)
   print(sport,status,sorted(groups)[:60])
+ for key,g in games.items():
+  start=dt.datetime.fromisoformat(g['start'])
+  if start>now() and status['american_football' if g['league'] in ['NFL','CFB'] else 'basketball']=='Unavailable':
+   todo.setdefault(key,dict(id=key,startTime=start))
  with concurrent.futures.ThreadPoolExecutor(4) as pool:
   for key,s in zip(todo,pool.map(collect,todo.values())):
    if not s:continue
