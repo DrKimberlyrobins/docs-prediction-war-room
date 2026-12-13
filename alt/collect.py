@@ -38,6 +38,9 @@ def collect(e):
  t=now()
  if t>=e['startTime']:return
  offers=b.get('betOffers',[])
+ if 'Falcons' in e['name'] or 'Iowa State' in e['name'] or 'Rockets' in e['name']:
+  save(Path('check'+str(e['id'])+'.json'),[[x.get('criterion'),x.get('tags'),x.get('betOfferType'),x.get('outcomes',[{}])[0].get('line')] for x in offers if re.search('spread|total points|handicap|over/under',str(x.get('criterion')),re.I) and x.get('outcomes')][:100])
+ return None
  rows=lines(offers)
  if not rows:print(e['id'],[x.get('criterion',{}).get('label') for x in offers[:8]])
  return [t.isoformat(timespec='seconds'),rows,'Checked' if offers else 'Feed unavailable']
@@ -73,6 +76,7 @@ def main():
    g=games[key]
    g['checked']=s[0]
    if not g['history'] or g['history'][-1][1:]!=s[1:]:g['history'].append(s)
+ return
  db.update(status=status,updated=now().isoformat(timespec='seconds'))
  save(p,db)
  save(Path('dates.json'),sorted([x.stem for x in Path().glob('20??-??-??.json')],reverse=True))
